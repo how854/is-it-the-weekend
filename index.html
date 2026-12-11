@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Is It The Weekend?</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f4f1ea;
+      --card: #ffffff;
+      --text: #111111;
+      --muted: #555555;
+      --accent: #e11d48;
+      --btn: #111111;
+      --btn-text: #ffffff;
+    }
+
+    body.is-weekend {
+      --bg: #15fa4e;
+      --accent: #15803d;
+    }
+
+    body.is-weekday {
+      --bg: #ef4444;
+      --accent: #b91c1c;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "JetBrains Mono", monospace;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+      transition: background 0.25s ease;
+    }
+
+    .card {
+      background: var(--card);
+      border: 3px solid #111111;
+      box-shadow: 8px 8px 0 #111111;
+      max-width: 460px;
+      width: 100%;
+      padding: 2.75rem 2.25rem;
+      text-align: center;
+    }
+
+    .answer {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: clamp(4.5rem, 16vw, 6.5rem);
+      font-weight: 800;
+      line-height: 0.95;
+      color: var(--accent);
+      margin-bottom: 1rem;
+      letter-spacing: -0.04em;
+    }
+
+    .subtitle {
+      font-size: 1rem;
+      font-weight: 500;
+      color: var(--text);
+      margin-bottom: 1.75rem;
+      line-height: 1.5;
+    }
+
+    .meta {
+      border-top: 2px solid #111111;
+      padding-top: 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .meta strong {
+      color: var(--text);
+    }
+
+    .reveal-btn {
+      font-family: "Space Grotesk", sans-serif;
+      background: var(--btn);
+      color: var(--btn-text);
+      border: 3px solid #111111;
+      box-shadow: 5px 5px 0 #e11d48;
+      padding: 1rem 2rem;
+      font-size: 1.35rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+
+    .reveal-btn:hover {
+      transform: translate(-2px, -2px);
+      box-shadow: 7px 7px 0 #e11d48;
+    }
+
+    .reveal-btn:active {
+      transform: translate(3px, 3px);
+      box-shadow: 2px 2px 0 #e11d48;
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <button class="reveal-btn" id="reveal-btn">Is it the weekend?</button>
+    <div id="result" class="hidden">
+      <h1 class="answer" id="answer">...</h1>
+      <p class="subtitle" id="subtitle"></p>
+      <div class="meta">
+        <div>Detected: <strong id="country-name">Unknown</strong> (<span id="weekend-rule"></span>)</div>
+        <div>Today is <strong id="day-name"></strong> (<span id="time-now"></span>)</div>
+        <div id="countdown"></div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const FRI_SAT_COUNTRIES = new Set([
+      "DZ", "EG", "SA", "KW", "QA", "BH", "OM", "JO", "IQ", "YE",
+      "SY", "LY", "SD", "PS", "AF", "BD", "IL", "MV"
+    ]);
+    const FRI_SAT_TIMEZONES = new Set([
+      "Africa/Algiers", "Africa/Cairo", "Asia/Riyadh", "Asia/Kuwait",
+      "Asia/Qatar", "Asia/Bahrain", "Asia/Muscat", "Asia/Amman",
+      "Asia/Baghdad", "Asia/Aden", "Asia/Damascus", "Africa/Tripoli",
+      "Africa/Khartoum", "Asia/Gaza", "Asia/Hebron", "Asia/Kabul",
+      "Asia/Dhaka", "Asia/Jerusalem", "Indian/Maldives"
+    ]);
+
+    let weekendDays = [6, 0]; // Default: Saturday & Sunday
+    let countryLabel = "Unknown";
+
+    async function detectCountry() {
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 3000);
+        const res = await fetch("https://ipapi.co/json/", { signal: controller.signal });
+        clearTimeout(timeout);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.country_code) {
+            countryLabel = data.country_name || data.country_code;
+            weekendDays = FRI_SAT_COUNTRIES.has(data.country_code.toUpperCase()) ? [5, 6] : [6, 0];
+            return;
+          }
+        }
+      } catch (_) {
+        // Fallback to timezone if offline or blocked
+      }
+
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+      if (FRI_SAT_TIMEZONES.has(tz)) {
+        weekendDays = [5, 6];
+        countryLabel = tz.split("/").pop().replace(/_/g, " ");
+      } else {
+        weekendDays = [6, 0];
+        countryLabel = tz ? tz.split("/").pop().replace(/_/g, " ") : "Default";
+      }
+    }
+
+    function update() {
+      const now = new Date();
+      const day = now.getDay();
+      const isWeekend = weekendDays.includes(day);
+      const isFriSat = weekendDays[0] === 5;
+
+      document.body.classList.toggle("is-weekend", isWeekend);
+      document.body.classList.toggle("is-weekday", !isWeekend);
+      document.getElementById("answer").textContent = isWeekend ? "YES" : "NO";
+      document.getElementById("country-name").textContent = countryLabel;
+      document.getElementById("weekend-rule").textContent = isFriSat ? "Fri–Sat weekend" : "Sat–Sun weekend";
+      document.getElementById("day-name").textContent = DAYS[day];
+      document.getElementById("time-now").textContent = now.toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+
+      const subtitle = document.getElementById("subtitle");
+      const countdown = document.getElementById("countdown");
+      const firstWeekendDay = weekendDays[0]; // 5 (Fri) or 6 (Sat)
+      const firstWorkDay = (weekendDays[1] + 1) % 7; // 0 (Sun) or 1 (Mon)
+
+      if (isWeekend) {
+        subtitle.textContent = "Go relax — it's officially the weekend!";
+        const daysUntilWork = (firstWorkDay - day + 7) % 7 || 7;
+        const nextWork = new Date(now);
+        nextWork.setDate(now.getDate() + daysUntilWork);
+        nextWork.setHours(0, 0, 0, 0);
+        countdown.innerHTML = `Weekend ends in <strong>${formatDuration(nextWork - now)}</strong>`;
+      } else {
+        const eveDay = (firstWeekendDay - 1 + 7) % 7;
+        subtitle.textContent = day === eveDay
+          ? `Almost there! Hang in there, it's ${DAYS[day]}.`
+          : "Back to the grind. Hang in there!";
+        const daysUntilWeekend = (firstWeekendDay - day + 7) % 7;
+        const nextWeekend = new Date(now);
+        nextWeekend.setDate(now.getDate() + daysUntilWeekend);
+        nextWeekend.setHours(0, 0, 0, 0);
+        countdown.innerHTML = `Weekend starts in <strong>${formatDuration(nextWeekend - now)}</strong>`;
+      }
+    }
+
+    function formatDuration(ms) {
+      const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+      const days = Math.floor(totalSeconds / 86400);
+      const hours = Math.floor((totalSeconds % 86400) / 3600);
+      const minutes = Math.floor((totalSeconds % 3600) / 60);
+      const seconds = totalSeconds % 60;
+      const parts = [];
+      if (days > 0) parts.push(`${days}d`);
+      parts.push(`${hours}h`, `${minutes}m`, `${seconds}s`);
+      return parts.join(" ");
+    }
+
+    document.getElementById("reveal-btn").addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = "Checking your country...";
+      await detectCountry();
+      btn.classList.add("hidden");
+      document.getElementById("result").classList.remove("hidden");
+      update();
+      setInterval(update, 1000);
+    });
+  </script>
+</body>
+</html>
